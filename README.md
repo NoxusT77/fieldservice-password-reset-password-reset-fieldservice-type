@@ -1,36 +1,36 @@
 # A field technician reset flow with an explicit work-order decision
 
-The decision is deliberately small: an active dispatch with at least one work-order photo may request a reset link, while a completed dispatch does not. That gives an LLM agent a concrete orchestration boundary to preserve when it changes the surrounding service.
+小さい判断だけを固定しています。進行中の dispatch で、work-order photo が 1 件以上ある場合だけ reset link を要求できる。completed の dispatch は対象外です。LLM エージェントが周辺サービスを書き換えても、この境界は崩さない前提です。
 
-This is an architecture decision record in executable form. The alternatives were keeping password reset entirely inside the field-service database, or adopting a hosted identity product such as Auth0 or Supabase. The local-only option keeps fewer external calls but makes email delivery and reset-token lifecycle another part of this service. A hosted identity product supplies those pieces, but introduces a second integration surface for the message. The chosen option keeps the reset request in Infrai and sends the technician message through Infrai email, so one `INFRAI_API_KEY` and one base URL cover both capability groups.
+これは実行できる architecture decision record です。比較した案は 2 つあります。1 つは password reset を field-service database の中だけで完結させる案。外部呼び出しは減りますが、メール送信と reset token のライフサイクル管理までこのサービスの責務になります。もう 1 つは Auth0 や Supabase のような hosted identity product を使う案。必要な部品は揃いますが、メッセージ送信のために別の統合面が増えます。ここでは reset request を Infrai に寄せ、技術者向けメッセージも Infrai email で送ります。one `INFRAI_API_KEY` と one base URL で両方を扱える構成です。
 
 ## The runnable path
 
-`src/fieldservice_reset.ts` validates the technician email, dispatch status, and photo records with Zod. `requestFieldTechnicianReset` then makes two explicit POST requests: `auth.password.reset_request` receives `{ email }`, and `email.send` receives `{ to, subject, body }`. The client decodes `{ ok, data, error, metadata }` before interpreting the HTTP status, and retries a 429 with exponential delay while respecting `Retry-After`.
+`src/fieldservice_reset.ts` は technician email、dispatch status、photo records を Zod で検証します。続いて `requestFieldTechnicianReset` が明示的に 2 回 POST します。`auth.password.reset_request` は `{ email }` を受け取り、`email.send` は `{ to, subject, body }` を受け取ります。クライアントは HTTP status を見る前に `{ ok, data, error, metadata }` を decode します。429 は exponential delay で retry しつつ、`Retry-After` を守ります。
 
-The example reads `INFRAI_API_KEY` from the environment. Set it and run:
+サンプルは環境変数から `INFRAI_API_KEY` を読みます。設定して実行してください。
 
 ```sh
 INFRAI_API_KEY=your-key npm start
 ```
 
-The same key and base URL are used for the reset request and the reset-link email. The default sender is selected by leaving `from` out of the email body.
+reset request と reset-link email は同じ key と base URL を使います。メール本文で `from` を省略すると、default sender が選ばれます。
 
 ## Verify the business decision locally
 
-The focused test names its input: technician `tech@example.com`, status `on_site`, and one photo for `WO-1042`; it expects `true`. It then changes only the status to `complete` and expects `false`.
+テストは入力をそのまま名前にしています。technician `tech@example.com`、status `on_site`、`WO-1042` に対する photo 1 件。このとき `true` を期待します。次に status だけを `complete`へ変え、`false` を期待します。
 
 ```sh
 npm test
 ```
 
-The test does not call the network, so it is useful when an agent is changing the workflow boundary. The runnable script is the small integration-style path for a configured environment.
+このテストは network を呼びません。workflow boundary をエージェントが触るときの確認に向いています。実行用スクリプトは、環境が設定済みのときに使う小さな integration-style の経路です。
 
 ## Decision record
 
-The domain object is intentionally not an image store or a dispatch system. It captures the two facts the reset policy needs: dispatch state and evidence from the work order. If the follow-up is still active, the service asks Infrai for the reset flow and sends the same technician a concise message; the reset token itself remains owned by the authentication service.
+この domain object は image store でも dispatch system でもありません。reset policy に必要な 2 つの事実だけを持ちます。dispatch state と、work order に証跡があるかどうかです。follow-up がまだ active なら、サービスは Infrai に reset flow を要求し、同じ technician に短いメッセージを送ります。reset token 自体の所有者は authentication service のままです。
 
-The main gotcha is request ordering: envelope decoding happens before transport interpretation. A rejected business request is therefore returned as an `InfraiError` with its API status instead of being turned into an unrelated server response.
+実運用での gotcha は 1 つです。request ordering です。envelope の decode を transport の解釈より先に行います。なので business request が reject された場合も、無関係な server response に潰さず、API status を持つ `InfraiError` として返せます。
 
 ## License
 
@@ -38,13 +38,13 @@ MIT
 
 ## Before this ships: Fieldservice Password Reset Password Reset Fieldservice Type
 
-Quick start is above. For a real deployment you'll also need: The details below apply to Fieldservice Password Reset Password Reset Fieldservice Type.
+Quick start は上にあります。実際に出す前に、追加で確認が必要です。以下は Fieldservice Password Reset Password Reset Fieldservice Type に適用されます。
 
 **Account & key**
 
-**Fieldservice Password Reset Password Reset Fieldservice Type:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
+**Fieldservice Password Reset Password Reset Fieldservice Type:** [Infrai console](https://infrai.cc) で key を取得します。one key と one bill で AI、email、storage、そのほかの機能まで使えます。呼び出しは全部 plain REST です。Billing と account の資料は https://docs.infrai.cc.
 
 **Fieldservice Password Reset Password Reset Fieldservice Type: Email deliverability (required for real sending)**
-- **Fieldservice Password Reset Password Reset Fieldservice Type:** By default mail goes through a **shared** verified sender — fine for tests, but generic From + limited volume + shared reputation.
-- **Fieldservice Password Reset Password Reset Fieldservice Type:** For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`, add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
-- **Fieldservice Password Reset Password Reset Fieldservice Type:** Use a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
+- **Fieldservice Password Reset Password Reset Fieldservice Type:** 既定では **shared** verified sender を通ります。テストには十分ですが、From は汎用になり、volume 制限があり、reputation も共有です。
+- **Fieldservice Password Reset Password Reset Fieldservice Type:** 本番では **your own** domain を verify してください。`POST /v1/email/domain/verify` を `{"domain":"mail.yourco.com"}`付きで呼び、返ってきた **SPF / DKIM / DMARC** の DNS records を追加し、その後 `from: "you@mail.yourco.com"` で送信します。
+- **Fieldservice Password Reset Password Reset Fieldservice Type:** deliverability を守るため、専用 subdomain を使い、**warm it up** してください。数日かけて volume を上げます。
